@@ -1,0 +1,115 @@
+{
+  "publisherPrefix": "jul",
+  "tables": [
+    {
+      "logicalName": "jul_kalender",
+      "displayName": "Kalender",
+      "primaryName": "jul_name",
+      "columns": [
+        { "logicalName": "jul_name", "type": "String", "required": true },
+        { "logicalName": "jul_year", "type": "Integer", "required": true },
+        { "logicalName": "jul_startdate", "type": "DateTime" },
+        { "logicalName": "jul_lastdrawdate", "type": "DateTime" },
+        { "logicalName": "jul_enddate", "type": "DateTime" },
+        { "logicalName": "jul_status", "type": "String" },
+        { "logicalName": "jul_timezone", "type": "String" },
+        { "logicalName": "jul_maxdrawsperdoor", "type": "Integer" },
+        { "logicalName": "jul_maxattemptsperdevice", "type": "Integer" }
+      ]
+    },
+    {
+      "logicalName": "jul_luke",
+      "displayName": "Luke",
+      "primaryName": "jul_prizename",
+      "columns": [
+        { "logicalName": "jul_calendarid", "type": "Lookup", "targets": ["jul_kalender"] },
+        { "logicalName": "jul_date", "type": "DateTime" },
+        { "logicalName": "jul_slot", "type": "String" },
+        { "logicalName": "jul_availablefrom", "type": "DateTime" },
+        { "logicalName": "jul_status", "type": "Choice", "options": ["available", "won", "closed"] },
+        { "logicalName": "jul_prizename", "type": "String" },
+        { "logicalName": "jul_prizedescription", "type": "Memo" },
+        { "logicalName": "jul_prizeimage", "type": "String" },
+        { "logicalName": "jul_winnerposition", "type": "Integer", "notes": "Never expose via Web API to participants" },
+        { "logicalName": "jul_drawcount", "type": "Integer" },
+        { "logicalName": "jul_winnerdeviceid", "type": "Lookup", "targets": ["jul_enhet"] },
+        { "logicalName": "jul_wonat", "type": "DateTime" }
+      ],
+      "notes": "Use built-in RowVersion/ETag for concurrency. Do not create jul_rowversion custom column."
+    },
+    {
+      "logicalName": "jul_enhet",
+      "displayName": "Enhet",
+      "primaryName": "jul_tokenhash",
+      "columns": [
+        { "logicalName": "jul_tokenhash", "type": "String", "required": true },
+        { "logicalName": "jul_createdat", "type": "DateTime" },
+        { "logicalName": "jul_lastseenat", "type": "DateTime" }
+      ],
+      "alternateKeys": [["jul_tokenhash"]]
+    },
+    {
+      "logicalName": "jul_trekning",
+      "displayName": "Trekning",
+      "primaryName": "jul_requestid",
+      "columns": [
+        { "logicalName": "jul_lukeid", "type": "Lookup", "targets": ["jul_luke"] },
+        { "logicalName": "jul_enhetid", "type": "Lookup", "targets": ["jul_enhet"] },
+        { "logicalName": "jul_drawnumber", "type": "Integer" },
+        { "logicalName": "jul_result", "type": "Choice", "options": ["lose", "win"] },
+        { "logicalName": "jul_requestid", "type": "String" },
+        { "logicalName": "jul_createdat", "type": "DateTime" },
+        { "logicalName": "jul_message", "type": "String" }
+      ],
+      "alternateKeys": [["jul_requestid"], ["jul_lukeid", "jul_drawnumber"]]
+    },
+    {
+      "logicalName": "jul_gevinst",
+      "displayName": "Gevinst",
+      "primaryName": "jul_claimcodehash",
+      "columns": [
+        { "logicalName": "jul_lukeid", "type": "Lookup", "targets": ["jul_luke"] },
+        { "logicalName": "jul_enhetid", "type": "Lookup", "targets": ["jul_enhet"] },
+        { "logicalName": "jul_wonat", "type": "DateTime" },
+        { "logicalName": "jul_claimcodehash", "type": "String" },
+        { "logicalName": "jul_claimedat", "type": "DateTime" },
+        { "logicalName": "jul_status", "type": "Choice", "options": ["unclaimed", "claimed", "finaldistributed"] }
+      ],
+      "alternateKeys": [["jul_lukeid"]]
+    },
+    {
+      "logicalName": "jul_auditlog",
+      "displayName": "Auditlogg",
+      "primaryName": "jul_action",
+      "columns": [
+        { "logicalName": "jul_action", "type": "String" },
+        { "logicalName": "jul_entityname", "type": "String" },
+        { "logicalName": "jul_entityid", "type": "String" },
+        { "logicalName": "jul_oldvalue", "type": "Memo" },
+        { "logicalName": "jul_newvalue", "type": "Memo" },
+        { "logicalName": "jul_actor", "type": "String" },
+        { "logicalName": "jul_createdat", "type": "DateTime" }
+      ]
+    }
+  ],
+  "customApi": {
+    "uniqueName": "jul_ExecuteDraw",
+    "isFunction": false,
+    "bindingType": "Global",
+    "requestParameters": [
+      { "name": "jul_requestid", "type": "String", "required": true },
+      { "name": "jul_tokenhash", "type": "String", "required": true }
+    ],
+    "responseProperties": [
+      { "name": "jul_result", "type": "String" },
+      { "name": "jul_message", "type": "String" },
+      { "name": "jul_door", "type": "String" },
+      { "name": "jul_attemptsremaining", "type": "Integer" },
+      { "name": "jul_prizename", "type": "String" },
+      { "name": "jul_claimcode", "type": "String" }
+    ],
+    "plugin": "Julekalender.Plugins.ExecuteDrawPlugin",
+    "stage": "PostOperation",
+    "mode": "Synchronous"
+  }
+}

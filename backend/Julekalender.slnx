@@ -1,0 +1,20 @@
+<Solution>
+  <Folder Name="/dataverse/">
+    <Project Path="dataverse/Julekalender.Dataverse.csproj" />
+  </Folder>
+  <Folder Name="/domain/">
+    <Project Path="domain/Julekalender.Domain.csproj" />
+  </Folder>
+  <Folder Name="/drawcore/">
+    <Project Path="drawcore/Julekalender.DrawCore.csproj" />
+  </Folder>
+  <Folder Name="/functions/">
+    <Project Path="functions/Julekalender.Functions.csproj" />
+  </Folder>
+  <Folder Name="/plugins/">
+    <Project Path="plugins/Julekalender.Plugins.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Julekalender.Tests.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,10 @@
+node_modules/
+dist/
+bin/
+obj/
+.env
+local.settings.json
+.azure/
+*.user
+.DS_Store
+apps/web/dev-dist/

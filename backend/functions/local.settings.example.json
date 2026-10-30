@@ -1,0 +1,29 @@
+{
+  "IsEncrypted": false,
+  "Values": {
+    "AzureWebJobsStorage": "UseDevelopmentStorage=true",
+    "FUNCTIONS_WORKER_RUNTIME": "dotnet-isolated",
+    "AZURE_FUNCTIONS_ENVIRONMENT": "Development",
+    "Calendar__Mode": "Mock",
+    "Calendar__AllowMock": "true",
+    "Calendar__CalendarYear": "2026",
+    "Calendar__CalendarStart": "2026-12-01",
+    "Calendar__LastDrawDate": "2026-12-22",
+    "Calendar__CalendarEnd": "2026-12-24",
+    "Calendar__PrizesPerDay": "2",
+    "Calendar__MaxDrawsPerPrize": "30",
+    "Calendar__MaxAttemptsPerDevicePerPrize": "2",
+    "Calendar__TimeZone": "Europe/Oslo",
+    "Entra__AllowMockAdmin": "true",
+    "Entra__AdminPin": "007",
+    "Entra__TenantId": "",
+    "Entra__ClientId": "",
+    "Entra__Audience": "",
+    "Dataverse__EnvironmentUrl": "",
+    "Dataverse__AuthMode": "ManagedIdentity"
+  },
+  "Host": {
+    "CORS": "http://localhost:5173",
+    "CORSCredentials": true
+  }
+}
