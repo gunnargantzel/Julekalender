@@ -47,7 +47,7 @@ namespace Julekalender.DrawCore
                 return new DrawPlanResult
                 {
                     Outcome = DrawOutcome.NoEligibleDoors,
-                    Message = "Ingen premier er tilgjengelige akkurat nå."
+                    Message = "Det er ingen trekking i dag."
                 };
             }
 

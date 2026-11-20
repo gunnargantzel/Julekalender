@@ -1,5 +1,5 @@
 import confetti from 'canvas-confetti'
-import { Gift, Sparkles, Trophy } from 'lucide-react'
+import { Gift, Sparkles } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -13,7 +13,11 @@ import type { AvailableResponse, DrawResponse, WinningDto } from '../types/api'
 
 type Phase = 'idle' | 'drawing' | 'selfie' | 'result'
 
-const showDevTools = import.meta.env.VITE_MOCK_ADMIN === 'true'
+/** Formats API localDate (yyyy-MM-dd) as Norwegian dd.MM.yyyy. */
+function formatNbDate(isoDate: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(isoDate)
+  return m ? `${m[3]}.${m[2]}.${m[1]}` : isoDate
+}
 
 export function HomePage() {
   const { enabled, setEnabled, playDrumroll, playWin, radioError } = useSound()
@@ -37,6 +41,23 @@ export function HomePage() {
   useEffect(() => {
     refresh().catch((e: Error) => setError(e.message))
   }, [refresh])
+
+  // Refresh when returning to the app (mobile background → foreground, tab focus).
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return
+      if (phase === 'drawing' || phase === 'selfie') return
+      refresh().catch((e: Error) => setError(e.message))
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('pageshow', onVisible)
+    window.addEventListener('focus', onVisible)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('pageshow', onVisible)
+      window.removeEventListener('focus', onVisible)
+    }
+  }, [refresh, phase])
 
   const handleWin = (res: DrawResponse) => {
     setPendingWin(res)
@@ -85,11 +106,6 @@ export function HomePage() {
     await runDrawAnimation(api.draw(crypto.randomUUID()))
   }
 
-  const onSimulateWin = async () => {
-    if (busy || phase === 'drawing' || phase === 'selfie') return
-    await runDrawAnimation(api.simulateWin())
-  }
-
   const onSelfieCaptured = async (dataUrl: string) => {
     if (!pendingWin?.winningId) {
       setError('Mangler gevinst-ID for selfie.')
@@ -130,11 +146,17 @@ export function HomePage() {
       <main className="relative z-10 space-y-6">
         <section className="rounded-3xl border border-gold/20 bg-pine-light/50 p-5 shadow-2xl backdrop-blur">
           <div className="mb-4 flex items-center justify-between text-sm text-snow/80">
-            <span>{available?.localDate ?? '…'}</span>
+            <span>{available?.localDate ? formatNbDate(available.localDate) : '…'}</span>
             <span className="inline-flex items-center gap-1 text-gold">
               <Sparkles size={14} /> {available?.availableDoors ?? 0} premier
             </span>
           </div>
+
+          {available && (!available.drawOpen || available.availableDoors === 0) && (
+            <p className="mb-4 rounded-2xl bg-berry/20 p-3 text-center text-sm text-cream">
+              {available.message || 'Det er ingen trekking i dag.'}
+            </p>
+          )}
 
           {phase !== 'selfie' && (
             <GiftBox shaking={phase === 'drawing'} opening={result?.result === 'WIN' && phase === 'result'} />
@@ -181,7 +203,6 @@ export function HomePage() {
                         className="mx-auto mt-3 h-36 w-36 rounded-2xl object-cover ring-2 ring-gold/50"
                       />
                     )}
-                  <p className="mt-3 font-mono text-xl tracking-widest text-cream">{result.claimCode}</p>
                   <p className="mt-2 text-sm text-snow/70">
                     Åpne luke {result.door} selv på den fysiske julekalenderen.
                   </p>
@@ -216,18 +237,6 @@ export function HomePage() {
             Prøv lykken!
           </button>
 
-          {showDevTools && (
-            <button
-              type="button"
-              disabled={busy || phase === 'selfie'}
-              onClick={onSimulateWin}
-              className="mt-3 flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-gold/50 px-4 py-3 text-sm font-semibold text-gold-soft disabled:opacity-40"
-            >
-              <Trophy size={16} />
-              Simuler gevinst (midlertidig)
-            </button>
-          )}
-
           <p className="mt-3 text-center text-sm text-snow/70">
             {available?.attemptsRemaining ?? 0} forsøk tilgjengelig
           </p>
@@ -255,10 +264,8 @@ export function HomePage() {
                       <div className="font-medium text-cream">
                         {w.prizeName} · Luke {w.door}
                       </div>
-                      {w.hasSelfie ? (
-                        <div className="font-mono text-gold-soft">{w.claimCode}</div>
-                      ) : (
-                        <p className="text-xs text-snow/70">Selfie kreves før hentekode vises her.</p>
+                      {!w.hasSelfie && (
+                        <p className="text-xs text-snow/70">Ta en selfie for å låse gevinsten.</p>
                       )}
                     </div>
                   </div>
@@ -272,7 +279,6 @@ export function HomePage() {
                           message: 'HO HO HO! Du vant!',
                           door: w.door,
                           prize: { name: w.prizeName },
-                          claimCode: w.claimCode,
                           winningId: w.id,
                           requiresSelfie: true,
                         })

@@ -50,12 +50,17 @@ public sealed class MockCalendarStore : ICalendarStore
             _audit.Clear();
             _attempts.Clear();
 
+            var officialStart = _options.GetStartDate();
+            var today = _tz.ToLocalDate(_clock.UtcNow);
+            // Before the real season: open calendar from today and seed 2 smoke doors for local testing.
+            var startDate = today < officialStart ? today : officialStart;
+
             _calendar = new CalendarState
             {
                 Id = Guid.NewGuid(),
                 Name = $"Julekalender {_options.CalendarYear}",
                 Year = _options.CalendarYear,
-                StartDate = _options.GetStartDate(),
+                StartDate = startDate,
                 LastDrawDate = _options.GetLastDrawDate(),
                 EndDate = _options.GetEndDate(),
                 TimeZone = _options.TimeZone,
@@ -67,6 +72,28 @@ public sealed class MockCalendarStore : ICalendarStore
             {
                 _doors[door.Id] = door;
             }
+
+            if (today < officialStart)
+            {
+                foreach (var (slot, position) in new[] { ("A", 1), ("B", 2) })
+                {
+                    var id = Guid.NewGuid();
+                    _doors[id] = new Door
+                    {
+                        Id = id,
+                        CalendarId = _calendar.Id,
+                        Date = today,
+                        Slot = slot,
+                        AvailableFrom = _tz.StartOfDay(today),
+                        Status = DoorStatus.Available,
+                        PrizeName = $"(Test) Nå {slot}",
+                        PrizeDescription = "Testpremie for lokal utvikling.",
+                        WinnerPosition = position,
+                        DrawCount = 0,
+                        RowVersion = 0
+                    };
+                }
+            }
         }
     }
 
@@ -76,28 +103,13 @@ public sealed class MockCalendarStore : ICalendarStore
         return Task.CompletedTask;
     }
 
-    /// <summary>Mock-only: force a win on the next eligible door (sets winner position to next draw).</summary>
-    public Task<DrawResponseDto> SimulateWinAsync(Guid deviceId, CancellationToken ct = default)
+    public Task<ResetTestDataResult> ResetTestDataAsync(string actor, CancellationToken ct = default)
     {
-        lock (_gate)
-        {
-            var now = _clock.UtcNow;
-            if (!_tz.IsDrawOpen(now, _calendar.LastDrawDate))
-            {
-                return Task.FromResult(new DrawResponseDto("CLOSED", "Trekningen er stengt etter 22. desember."));
-            }
-
-            var door = GetEligible(deviceId, now).OrderBy(d => d.DrawCount).ThenBy(d => d.Label).FirstOrDefault();
-            if (door is null)
-            {
-                return Task.FromResult(new DrawResponseDto("NONE", "Ingen premier er tilgjengelige akkurat nå."));
-            }
-
-            door.WinnerPosition = door.DrawCount + 1;
-            door.RowVersion++;
-        }
-
-        return DrawAsync(deviceId, Guid.NewGuid(), ct);
+        var draws = _draws.Count;
+        var wins = _winsById.Count;
+        Seed();
+        Audit("test.reset", "calendar", _calendar.Id.ToString(), null, "reset", actor);
+        return Task.FromResult(new ResetTestDataResult(_doors.Count, draws, wins));
     }
 
     public Task<Device> RegisterOrGetDeviceAsync(string tokenHash, CancellationToken ct = default)
@@ -134,7 +146,7 @@ public sealed class MockCalendarStore : ICalendarStore
     {
         var now = _clock.UtcNow;
         var local = _tz.ToZone(now);
-        var drawOpen = _tz.IsDrawOpen(now, _calendar.LastDrawDate);
+        var drawOpen = _tz.IsDrawOpen(now, _calendar.StartDate, _calendar.LastDrawDate);
 
         var doors = _doors.Values
             .OrderBy(d => d.Date)
@@ -154,12 +166,17 @@ public sealed class MockCalendarStore : ICalendarStore
     public Task<AvailableResponseDto> GetAvailableAsync(Guid deviceId, CancellationToken ct = default)
     {
         var now = _clock.UtcNow;
-        var drawOpen = _tz.IsDrawOpen(now, _calendar.LastDrawDate);
-        if (!drawOpen)
+        var localDate = _tz.ToLocalDate(now).ToString("yyyy-MM-dd");
+        if (_tz.IsAfterDrawSeason(now, _calendar.LastDrawDate))
         {
             return Task.FromResult(new AvailableResponseDto(
-                0, 0, false, _tz.ToLocalDate(now).ToString("yyyy-MM-dd"),
-                "Trekningen er stengt for i år."));
+                0, 0, false, localDate, "Trekningen er stengt for i år."));
+        }
+
+        if (_tz.IsBeforeDrawSeason(now, _calendar.StartDate))
+        {
+            return Task.FromResult(new AvailableResponseDto(
+                0, 0, false, localDate, "Det er ingen trekking i dag."));
         }
 
         var eligible = GetEligible(deviceId, now);
@@ -169,9 +186,9 @@ public sealed class MockCalendarStore : ICalendarStore
             eligible.Count,
             attempts,
             true,
-            _tz.ToLocalDate(now).ToString("yyyy-MM-dd"),
+            localDate,
             eligible.Count == 0
-                ? "Ingen premier er tilgjengelige akkurat nå."
+                ? "Det er ingen trekking i dag."
                 : $"{eligible.Count} premier og {attempts} forsøk tilgjengelig."));
     }
 
@@ -203,9 +220,14 @@ public sealed class MockCalendarStore : ICalendarStore
             }
 
             var now = _clock.UtcNow;
-            if (!_tz.IsDrawOpen(now, _calendar.LastDrawDate))
+            if (_tz.IsAfterDrawSeason(now, _calendar.LastDrawDate))
             {
-                return new DrawResponseDto("CLOSED", "Trekningen er stengt etter 22. desember.", null, 0);
+                return new DrawResponseDto("CLOSED", "Trekningen er stengt for i år.", null, 0);
+            }
+
+            if (_tz.IsBeforeDrawSeason(now, _calendar.StartDate) || !_tz.IsDrawOpen(now, _calendar.StartDate, _calendar.LastDrawDate))
+            {
+                return new DrawResponseDto("NONE", "Det er ingen trekking i dag.", null, 0);
             }
 
             if (!_devicesById.ContainsKey(deviceId))
@@ -257,7 +279,6 @@ public sealed class MockCalendarStore : ICalendarStore
             door.DrawCount = plan.DrawNumber;
             door.RowVersion++;
 
-            string? claimCode = null;
             Guid? winningId = null;
             if (plan.Outcome == DrawOutcome.Win)
             {
@@ -266,7 +287,6 @@ public sealed class MockCalendarStore : ICalendarStore
                     throw new ConcurrencyConflictException();
                 }
 
-                claimCode = TokenService.CreateClaimCode();
                 door.Status = DoorStatus.Won;
                 door.WinnerDeviceId = deviceId;
                 door.WonAt = now;
@@ -277,8 +297,8 @@ public sealed class MockCalendarStore : ICalendarStore
                     DoorId = door.Id,
                     DeviceId = deviceId,
                     WonAt = now,
-                    ClaimCodeHash = TokenService.HashClaimCode(claimCode),
-                    ClaimCodePlaintext = claimCode,
+                    ClaimCodeHash = "-",
+                    ClaimCodePlaintext = null,
                     Status = PrizeClaimStatus.Unclaimed,
                     DoorLabel = door.Label,
                     PrizeName = door.PrizeName,
@@ -291,7 +311,6 @@ public sealed class MockCalendarStore : ICalendarStore
                 }
 
                 _winsById[win.Id] = win;
-                _claimCodesByWin[win.ClaimCodeHash] = claimCode;
                 winningId = win.Id;
             }
 
@@ -308,7 +327,7 @@ public sealed class MockCalendarStore : ICalendarStore
                 RequestId = requestId,
                 CreatedAt = now,
                 Message = plan.Message,
-                ClaimCodePlaintext = claimCode,
+                ClaimCodePlaintext = null,
                 WinningId = winningId,
                 DoorLabel = door.Label,
                 PrizeName = door.PrizeName,
@@ -517,7 +536,7 @@ public sealed class MockCalendarStore : ICalendarStore
         lock (_gate)
         {
             var now = _clock.UtcNow;
-            if (_tz.IsDrawOpen(now, _calendar.LastDrawDate))
+            if (!_tz.IsAfterDrawSeason(now, _calendar.LastDrawDate))
             {
                 throw new InvalidOperationException("Sluttfordeling kan først kjøres etter at trekningen er stengt.");
             }

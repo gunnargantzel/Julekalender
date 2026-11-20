@@ -18,6 +18,10 @@ På tabellene `jul_kalender`, `jul_luke`, `jul_enhet`, `jul_trekning`, `jul_gevi
 | Delete    | Nei          |
 | Append/Append To | Ja    |
 
+I tillegg (Custom API / plugin-kjøring som app-bruker):
+
+- `prvReadPluginType`, `prvReadPluginAssembly`, `prvReadSdkMessage`, `prvReadSdkMessageProcessingStep`, `prvReadCustomAPI`
+
 Ikke gi System Administrator eller brede roller. Deltakere har ingen Dataverse-tilgang.
 
 ## Autentisering fra Functions

@@ -2,7 +2,9 @@
 
 ## Forutsetninger
 
-- Azure-abonnement og ressursgruppe (navn velges av deg)
+- Azure-konto: `gunnar.gantzel@pasinfo.no`
+- Abonnement: **Elise Norge** (`56a46400-2e68-4a0c-a293-eeaf57fd2e5e`)
+- Ressursgruppe: **Julekalender** (region `norwayeast`) — all Azure-infrastruktur ligger her for enkel opprydding (`az group delete -n Julekalender`)
 - Dataverse-miljø-URL
 - Entra ID app-registrering for admin-SPA + API-audience
 - Azure CLI / Bicep
@@ -10,11 +12,13 @@
 ## Infrastruktur
 
 ```bash
-az group create --name <rg> --location <region>
+az account set --subscription 56a46400-2e68-4a0c-a293-eeaf57fd2e5e
+az group create --name Julekalender --location norwayeast \
+  --tags project=Julekalender owner=gunnar.gantzel@pasinfo.no
 az deployment group create \
-  --resource-group <rg> \
+  --resource-group Julekalender \
   --template-file infrastructure/azure/main.bicep \
-  --parameters namePrefix=<prefix>
+  --parameters namePrefix=jul
 ```
 
 Fyll deretter app-innstillinger på Function App (ikke commit hemmeligheter):

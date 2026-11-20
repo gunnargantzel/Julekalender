@@ -1,9 +1,9 @@
 import { PublicClientApplication } from '@azure/msal-browser'
-import { Download, Search, Shield } from 'lucide-react'
+import { Download, RotateCcw, Shield } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { api, clearAdminPin, getStoredAdminPin, storeAdminPin } from '../services/api'
-import type { AdminDashboard, AdminDoor, WinningDto } from '../types/api'
+import type { AdminDashboard, AdminDoor } from '../types/api'
 
 const clientId = import.meta.env.VITE_ENTRA_CLIENT_ID as string | undefined
 const tenantId = import.meta.env.VITE_ENTRA_TENANT_ID as string | undefined
@@ -24,12 +24,11 @@ export function AdminPage() {
   const [token, setToken] = useState<string | undefined>()
   const [dashboard, setDashboard] = useState<AdminDashboard | null>(null)
   const [doors, setDoors] = useState<AdminDoor[]>([])
-  const [claimQuery, setClaimQuery] = useState('')
-  const [claimHit, setClaimHit] = useState<WinningDto | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [selectedDoor, setSelectedDoor] = useState<AdminDoor | null>(null)
   const [prizeName, setPrizeName] = useState('')
   const [prizeDescription, setPrizeDescription] = useState('')
+  const [resetBusy, setResetBusy] = useState(false)
 
   const msal = useMemo(() => {
     if (!clientId || !tenantId) return null
@@ -123,16 +122,6 @@ export function AdminPage() {
     )
   }
 
-  const searchClaim = async () => {
-    try {
-      const hit = await api.adminSearchClaim(claimQuery, token)
-      setClaimHit(hit)
-    } catch (e) {
-      setClaimHit(null)
-      setError(e instanceof Error ? e.message : 'Søk feilet')
-    }
-  }
-
   const savePrize = async () => {
     if (!selectedDoor) return
     await api.adminUpsertPrize(
@@ -168,6 +157,29 @@ export function AdminPage() {
     if (!confirm('Steng alle udelte luker? Dette endrer ikke historiske trekninger.')) return
     await api.adminFinalDistribute(token)
     await load(token)
+  }
+
+  const resetTestData = async () => {
+    if (
+      !confirm(
+        'Nullstill testdata? Sletter alle trekninger (forsøk), gevinster, åpner 2 testluker for i dag, og setter desember-lukene tilbake til start.',
+      )
+    ) {
+      return
+    }
+    setResetBusy(true)
+    setError(null)
+    try {
+      const result = await api.adminResetTest(token)
+      await load(token)
+      alert(
+        `Nullstilt: ${result.drawsDeleted} forsøk/trekninger, ${result.winsDeleted} gevinster, ${result.doorsReset} luker. Hard-refresh spill-siden for å se nye forsøk.`,
+      )
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Nullstilling feilet')
+    } finally {
+      setResetBusy(false)
+    }
   }
 
   return (
@@ -240,35 +252,15 @@ export function AdminPage() {
         >
           Sluttfordeling
         </button>
-      </section>
-
-      <section className="mb-6 rounded-2xl border border-gold/20 bg-pine-light/40 p-4">
-        <h2 className="mb-2 font-semibold text-gold">Søk hentekode</h2>
-        <div className="flex gap-2">
-          <input
-            value={claimQuery}
-            onChange={(e) => setClaimQuery(e.target.value)}
-            className="flex-1 rounded-xl border border-white/10 bg-pine px-3 py-2"
-            placeholder="JUL-…"
-          />
-          <button type="button" onClick={searchClaim} className="rounded-xl bg-gold px-3 text-pine">
-            <Search size={18} />
-          </button>
-        </div>
-        {claimHit && (
-          <div className="mt-3 rounded-xl bg-pine/70 p-3 text-sm">
-            {claimHit.prizeName} · Luke {claimHit.door} · {winStatusLabel(claimHit.status)}
-            {claimHit.status === 'Unclaimed' && (
-              <button
-                type="button"
-                className="ml-3 underline text-gold"
-                onClick={() => api.adminClaim(claimHit.id, token).then(() => load(token))}
-              >
-                Bekreft at luken er åpnet
-              </button>
-            )}
-          </div>
-        )}
+        <button
+          type="button"
+          disabled={resetBusy}
+          onClick={resetTestData}
+          className="inline-flex items-center gap-2 rounded-xl border border-gold/50 bg-gold/10 px-3 py-2 text-sm text-gold disabled:opacity-40"
+        >
+          <RotateCcw size={16} />
+          {resetBusy ? 'Nullstiller…' : 'Nullstill testdata'}
+        </button>
       </section>
 
       <section className="mb-6 grid gap-4 lg:grid-cols-2">

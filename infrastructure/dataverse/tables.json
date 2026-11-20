@@ -72,8 +72,11 @@
         { "logicalName": "jul_enhetid", "type": "Lookup", "targets": ["jul_enhet"] },
         { "logicalName": "jul_wonat", "type": "DateTime" },
         { "logicalName": "jul_claimcodehash", "type": "String" },
+        { "logicalName": "jul_claim_code", "type": "String" },
         { "logicalName": "jul_claimedat", "type": "DateTime" },
-        { "logicalName": "jul_status", "type": "Choice", "options": ["unclaimed", "claimed", "finaldistributed"] }
+        { "logicalName": "jul_status", "type": "Choice", "options": ["unclaimed", "claimed", "finaldistributed"] },
+        { "logicalName": "jul_selfie", "type": "File" },
+        { "logicalName": "jul_has_selfie", "type": "Boolean" }
       ],
       "alternateKeys": [["jul_lukeid"]]
     },
@@ -106,7 +109,8 @@
       { "name": "jul_door", "type": "String" },
       { "name": "jul_attemptsremaining", "type": "Integer" },
       { "name": "jul_prizename", "type": "String" },
-      { "name": "jul_claimcode", "type": "String" }
+      { "name": "jul_claimcode", "type": "String" },
+      { "name": "jul_winningid", "type": "String" }
     ],
     "plugin": "Julekalender.Plugins.ExecuteDrawPlugin",
     "stage": "PostOperation",

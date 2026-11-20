@@ -87,3 +87,5 @@ public sealed record UpsertPrizeDto(
     string? PrizeImageUrl);
 
 public sealed record PatchDoorDto(string? Status, string? PrizeName, string? PrizeDescription, string? PrizeImageUrl);
+
+public sealed record ResetTestDataResult(int DoorsReset, int DrawsDeleted, int WinsDeleted);

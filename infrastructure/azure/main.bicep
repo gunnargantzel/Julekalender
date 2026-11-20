@@ -1,11 +1,14 @@
 @description('Azure region for resources')
 param location string = resourceGroup().location
 
+@description('Static Web Apps only support limited regions; default westeurope')
+param staticWebAppLocation string = 'westeurope'
+
 @description('Name prefix for resources — provide your own, do not reuse examples in production')
 param namePrefix string
 
-@description('Static Web App SKU')
-param staticWebAppSku string = 'Free'
+@description('Static Web App SKU (Free may hit subscription quota)')
+param staticWebAppSku string = 'Standard'
 
 resource insights 'Microsoft.Insights/components@2020-02-02' = {
   name: '${namePrefix}-ai'
@@ -74,7 +77,7 @@ resource functionApp 'Microsoft.Web/sites@2023-12-01' = {
 
 resource swa 'Microsoft.Web/staticSites@2023-12-01' = {
   name: '${namePrefix}-swa'
-  location: location
+  location: staticWebAppLocation
   sku: {
     name: staticWebAppSku
     tier: staticWebAppSku

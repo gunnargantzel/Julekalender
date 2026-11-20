@@ -28,16 +28,19 @@ public sealed class AdminAuth
         var pinOk = request.Headers.TryGetValue("X-Admin-Pin", out var pinHeader)
                     && string.Equals(pinHeader.ToString(), configuredPin, StringComparison.Ordinal);
 
-        if (_mockMode && string.Equals(_config["Entra:AllowMockAdmin"], "true", StringComparison.OrdinalIgnoreCase))
+        // PIN/mock admin is allowed whenever explicitly enabled — useful for Dataverse smoke
+        // before Entra SPA auth is wired. Disable Entra:AllowMockAdmin in real production.
+        if (string.Equals(_config["Entra:AllowMockAdmin"], "true", StringComparison.OrdinalIgnoreCase))
         {
-            if (request.Headers.TryGetValue("X-Mock-Admin", out var mock) && mock == "true")
+            var mockHeader = request.Headers.TryGetValue("X-Mock-Admin", out var mock) && mock == "true";
+            if (mockHeader || pinOk)
             {
                 if (!pinOk)
                 {
                     return (false, "", "Ugyldig eller manglende admin-PIN");
                 }
 
-                return (true, "mock-admin", null);
+                return (true, mockHeader ? "mock-admin" : "pin-admin", null);
             }
         }
 

@@ -6,6 +6,7 @@ using Julekalender.Functions.Security;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Azure.Functions.Worker;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -17,6 +18,7 @@ public sealed class ParticipantFunctions
     private readonly RateLimiter _rateLimiter;
     private readonly IClock _clock;
     private readonly CalendarOptions _options;
+    private readonly IConfiguration _config;
     private readonly ILogger<ParticipantFunctions> _logger;
     private readonly DataverseCalendarStore? _dataverse;
 
@@ -25,6 +27,7 @@ public sealed class ParticipantFunctions
         RateLimiter rateLimiter,
         IClock clock,
         IOptions<CalendarOptions> options,
+        IConfiguration config,
         ILogger<ParticipantFunctions> logger,
         IServiceProvider services)
     {
@@ -32,6 +35,7 @@ public sealed class ParticipantFunctions
         _rateLimiter = rateLimiter;
         _clock = clock;
         _options = options.Value;
+        _config = config;
         _logger = logger;
         _dataverse = services.GetService(typeof(DataverseCalendarStore)) as DataverseCalendarStore;
     }
@@ -135,17 +139,25 @@ public sealed class ParticipantFunctions
         var device = await _store.RegisterOrGetDeviceAsync(hash);
         _logger.LogInformation("Draw requestId={RequestId} deviceHashPrefix={Prefix}", body.RequestId, hash[..8]);
 
-        DrawResponseDto result;
-        if (_dataverse is not null)
+        try
         {
-            result = await _dataverse.DrawWithTokenHashAsync(hash, body.RequestId);
-        }
-        else
-        {
-            result = await _store.DrawAsync(device.Id, body.RequestId);
-        }
+            // Prefer token-hash Custom API path whenever the store is Dataverse-backed.
+            DrawResponseDto result = _store is DataverseCalendarStore dv
+                ? await dv.DrawWithTokenHashAsync(hash, body.RequestId)
+                : _dataverse is not null
+                    ? await _dataverse.DrawWithTokenHashAsync(hash, body.RequestId)
+                    : await _store.DrawAsync(device.Id, body.RequestId);
 
-        return new OkObjectResult(result);
+            return new OkObjectResult(result);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Draw failed requestId={RequestId}", body.RequestId);
+            return new ObjectResult(new { error = "Trekning feilet.", detail = ex.Message })
+            {
+                StatusCode = (int)HttpStatusCode.BadGateway
+            };
+        }
     }
 
     [Function("GetWinnings")]
@@ -219,31 +231,6 @@ public sealed class ParticipantFunctions
 
         await _store.ResetMockAsync();
         return new OkObjectResult(new { reset = true });
-    }
-
-    [Function("SimulateWin")]
-    public async Task<IActionResult> SimulateWin(
-        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = "dev/simulate-win")] HttpRequest req)
-    {
-        if (!_options.Mode.Equals("Mock", StringComparison.OrdinalIgnoreCase) || !_options.AllowMock)
-        {
-            return new NotFoundResult();
-        }
-
-        ApplyMockNow(req);
-        if (!DeviceCookie.ValidateCsrf(req))
-        {
-            return new ObjectResult(new { error = "CSRF-validering feilet." }) { StatusCode = (int)HttpStatusCode.Forbidden };
-        }
-
-        if (!DeviceCookie.TryGetDeviceToken(req, out var token))
-        {
-            return new UnauthorizedObjectResult(new { error = "Registrer enheten først." });
-        }
-
-        var device = await _store.RegisterOrGetDeviceAsync(TokenService.HashToken(token));
-        var result = await _store.SimulateWinAsync(device.Id);
-        return new OkObjectResult(result);
     }
 
     private void ApplyMockNow(HttpRequest req)

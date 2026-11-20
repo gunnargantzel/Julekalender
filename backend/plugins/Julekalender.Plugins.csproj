@@ -4,11 +4,17 @@
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <AssemblyName>Julekalender.Plugins</AssemblyName>
+    <SignAssembly>true</SignAssembly>
+    <AssemblyOriginatorKeyFile>Julekalender.Plugins.snk</AssemblyOriginatorKeyFile>
+    <DelaySign>false</DelaySign>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.CrmSdk.CoreAssemblies" Version="9.0.2.56" />
   </ItemGroup>
+  <!-- Embed DrawCore so the plugin is a single strongly-named assembly -->
   <ItemGroup>
-    <ProjectReference Include="..\drawcore\Julekalender.DrawCore.csproj" />
+    <Compile Include="..\drawcore\DoorSelection.cs" Link="DrawCore\DoorSelection.cs" />
+    <Compile Include="..\drawcore\DrawPlanner.cs" Link="DrawCore\DrawPlanner.cs" />
+    <Compile Include="..\drawcore\SecureRandom.cs" Link="DrawCore\SecureRandom.cs" />
   </ItemGroup>
 </Project>

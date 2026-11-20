@@ -18,5 +18,5 @@ public interface ICalendarStore
     Task<string> ExportStatsCsvAsync(CancellationToken ct = default);
     Task<int> FinalDistributeAsync(string actor, CancellationToken ct = default);
     Task ResetMockAsync(CancellationToken ct = default);
-    Task<DrawResponseDto> SimulateWinAsync(Guid deviceId, CancellationToken ct = default);
+    Task<ResetTestDataResult> ResetTestDataAsync(string actor, CancellationToken ct = default);
 }

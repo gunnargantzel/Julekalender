@@ -29,8 +29,15 @@ public sealed class TimeZoneService
         return new DateTimeOffset(local, _zone.GetUtcOffset(local));
     }
 
-    public bool IsDrawOpen(DateTimeOffset utcNow, DateOnly lastDrawDate) =>
-        utcNow <= EndOfDay(lastDrawDate);
+    /// <summary>True only between calendar start (inclusive) and last draw date (inclusive, end of day).</summary>
+    public bool IsDrawOpen(DateTimeOffset utcNow, DateOnly startDate, DateOnly lastDrawDate) =>
+        utcNow >= StartOfDay(startDate) && utcNow <= EndOfDay(lastDrawDate);
+
+    public bool IsBeforeDrawSeason(DateTimeOffset utcNow, DateOnly startDate) =>
+        utcNow < StartOfDay(startDate);
+
+    public bool IsAfterDrawSeason(DateTimeOffset utcNow, DateOnly lastDrawDate) =>
+        utcNow > EndOfDay(lastDrawDate);
 
     private static TimeZoneInfo Resolve(string id)
     {

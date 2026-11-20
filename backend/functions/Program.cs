@@ -80,7 +80,7 @@ else
 if (mode.Equals("Dataverse", StringComparison.OrdinalIgnoreCase))
 {
     builder.Services.AddHttpClient<DataverseCalendarStore>();
-    builder.Services.AddSingleton<ICalendarStore>(sp => sp.GetRequiredService<DataverseCalendarStore>());
+    builder.Services.AddTransient<ICalendarStore>(sp => sp.GetRequiredService<DataverseCalendarStore>());
 }
 
 if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("APPLICATIONINSIGHTS_CONNECTION_STRING")))

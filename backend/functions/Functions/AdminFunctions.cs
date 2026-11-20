@@ -174,5 +174,31 @@ public sealed class AdminFunctions
         return new OkObjectResult(new { closedDoors = count });
     }
 
+    [Function("AdminResetTest")]
+    public async Task<IActionResult> ResetTest(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = "manage/reset-test")] HttpRequest req)
+    {
+        var (ok, actor, error) = await _auth.ValidateAsync(req);
+        if (!ok)
+        {
+            return new UnauthorizedObjectResult(new { error });
+        }
+
+        _logger.LogWarning("Test data reset by {Actor}", actor);
+        try
+        {
+            var result = await _store.ResetTestDataAsync(actor);
+            return new OkObjectResult(result);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Test reset failed");
+            return new ObjectResult(new { error = "Nullstilling feilet.", detail = ex.Message })
+            {
+                StatusCode = (int)HttpStatusCode.BadGateway
+            };
+        }
+    }
+
     private static JsonSerializerOptions CaseInsensitive() => new() { PropertyNameCaseInsensitive = true };
 }

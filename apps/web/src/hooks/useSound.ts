@@ -2,8 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 const STORAGE_KEY = 'jul_sound_enabled'
 
-/** P24-7 Juleradioen live stream (Bauer / Radio Norge). Page: https://www.radio-norge.org/julerradioen */
-export const JULERADIO_STREAM_URL = 'https://live-bauerno.sharp-stream.com/station17_no_mp3'
+/** The Christmas Station live stream. Page: https://thechristmasstation.org/ */
+export const JULERADIO_STREAM_URL = 'https://stream.radio.co/s63541ce9b/listen'
 
 function rnd(min: number, max: number) {
   return min + Math.random() * (max - min)
@@ -132,7 +132,8 @@ function playSuspensePulse(ctx: AudioContext, startAt: number, duration: number)
 }
 
 export function useSound() {
-  const [enabled, setEnabled] = useState(() => localStorage.getItem(STORAGE_KEY) === 'true')
+  // Default on; only stay off if the user previously turned it off.
+  const [enabled, setEnabled] = useState(() => localStorage.getItem(STORAGE_KEY) !== 'false')
   const [radioError, setRadioError] = useState<string | null>(null)
   const ctxRef = useRef<AudioContext | null>(null)
   const radioRef = useRef<HTMLAudioElement | null>(null)
@@ -146,7 +147,7 @@ export function useSound() {
       audio.volume = 0.55
       audio.src = JULERADIO_STREAM_URL
       audio.addEventListener('error', () => {
-        setRadioError('Kunne ikke starte Juleradioen. Prøv igjen.')
+        setRadioError('Kunne ikke starte The Christmas Station. Prøv igjen.')
       })
       radioRef.current = audio
     }

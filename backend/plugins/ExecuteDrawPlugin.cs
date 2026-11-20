@@ -1,6 +1,5 @@
 using System;
 using System.Linq;
-using System.Security.Cryptography;
 using Julekalender.DrawCore;
 using Microsoft.Xrm.Sdk;
 using Microsoft.Xrm.Sdk.Query;
@@ -30,27 +29,17 @@ namespace Julekalender.Plugins
             // Never log token values — only truncated hash prefix for correlation.
             tracing.Trace("ExecuteDraw start request={0} deviceHashPrefix={1}", requestId, tokenHash.Substring(0, Math.Min(8, tokenHash.Length)));
 
-            const int maxRetries = 5;
-            for (var attempt = 0; attempt < maxRetries; attempt++)
-            {
-                try
-                {
-                    var result = ExecuteOnce(service, requestId, tokenHash);
-                    context.OutputParameters["jul_result"] = result.Result;
-                    context.OutputParameters["jul_message"] = result.Message;
-                    context.OutputParameters["jul_door"] = result.Door ?? string.Empty;
-                    context.OutputParameters["jul_attemptsremaining"] = result.AttemptsRemaining ?? 0;
-                    context.OutputParameters["jul_prizename"] = result.PrizeName ?? string.Empty;
-                    context.OutputParameters["jul_claimcode"] = result.ClaimCode ?? string.Empty;
-                    return;
-                }
-                catch (ConcurrencyException) when (attempt < maxRetries - 1)
-                {
-                    tracing.Trace("RowVersion conflict, retry {0}", attempt + 1);
-                }
-            }
-
-            throw new InvalidPluginExecutionException("Draw aborted after concurrency retries.");
+            // Do NOT catch OrganizationService exceptions and continue — that aborts the
+            // Dataverse transaction (0x8009000c). Let concurrency conflicts bubble to the caller.
+            var result = ExecuteOnce(service, requestId, tokenHash);
+            // ExecuteOnce may return FromExisting which needs service — already resolved inside.
+            context.OutputParameters["jul_result"] = result.Result;
+            context.OutputParameters["jul_message"] = result.Message;
+            context.OutputParameters["jul_door"] = result.Door ?? string.Empty;
+            context.OutputParameters["jul_attemptsremaining"] = result.AttemptsRemaining ?? 0;
+            context.OutputParameters["jul_prizename"] = result.PrizeName ?? string.Empty;
+            context.OutputParameters["jul_claimcode"] = string.Empty;
+            context.OutputParameters["jul_winningid"] = result.WinningId?.ToString() ?? string.Empty;
         }
 
         private static DrawOutput ExecuteOnce(IOrganizationService service, Guid requestId, string tokenHash)
@@ -59,21 +48,27 @@ namespace Julekalender.Plugins
             var existing = QueryByRequestId(service, requestId);
             if (existing != null)
             {
-                return FromExisting(existing);
+                return FromExisting(service, existing);
             }
 
             var device = EnsureDevice(service, tokenHash);
             var now = DateTime.UtcNow;
 
-            // Calendar closed check
+            // Calendar window: only Dec 1–22 (last draw date) are valid draw days.
             var calendar = QueryCalendar(service);
             if (calendar != null)
             {
+                var start = calendar.GetAttributeValue<DateTime>("jul_startdate");
                 var lastDraw = calendar.GetAttributeValue<DateTime>("jul_lastdrawdate");
-                // Compare in UTC; host should store/compare Oslo end-of-day externally when seeding.
-                if (now > lastDraw.AddDays(1))
+                if (start != default && now.Date < start.Date)
                 {
-                    return new DrawOutput { Result = "CLOSED", Message = "Trekningen er stengt etter 22. desember." };
+                    return new DrawOutput { Result = "NONE", Message = "Det er ingen trekking i dag." };
+                }
+
+                // Compare in UTC; host should store/compare Oslo end-of-day externally when seeding.
+                if (lastDraw != default && now.Date > lastDraw.Date)
+                {
+                    return new DrawOutput { Result = "CLOSED", Message = "Trekningen er stengt for i år." };
                 }
             }
 
@@ -95,24 +90,15 @@ namespace Julekalender.Plugins
             };
             update["jul_drawcount"] = plan.DrawNumber;
 
-            string claimCode = null;
             if (plan.Outcome == DrawOutcome.Win)
             {
-                claimCode = CreateClaimCode();
                 update["jul_status"] = new OptionSetValue(2); // won
                 update["jul_winnerdeviceid"] = new EntityReference("jul_enhet", device.Id);
                 update["jul_wonat"] = now;
             }
 
-            try
-            {
-                // Optimistic concurrency — IfRowVersionMatches
-                service.Update(update);
-            }
-            catch (Exception)
-            {
-                throw new ConcurrencyException();
-            }
+            // Optimistic concurrency — IfRowVersionMatches. Do not swallow OrgService faults.
+            service.Update(update);
 
             var draw = new Entity("jul_trekning");
             draw["jul_lukeid"] = doorRef;
@@ -122,33 +108,19 @@ namespace Julekalender.Plugins
             draw["jul_requestid"] = requestId.ToString();
             draw["jul_createdat"] = now;
             draw["jul_message"] = plan.Message;
+            service.Create(draw);
 
-            try
-            {
-                service.Create(draw);
-            }
-            catch (Exception)
-            {
-                throw new ConcurrencyException();
-            }
-
+            Guid? winningId = null;
             if (plan.Outcome == DrawOutcome.Win)
             {
                 var win = new Entity("jul_gevinst");
                 win["jul_lukeid"] = doorRef;
                 win["jul_enhetid"] = new EntityReference("jul_enhet", device.Id);
                 win["jul_wonat"] = now;
-                win["jul_claimcodehash"] = Hash(claimCode);
-                win["jul_status"] = new OptionSetValue(0); // unclaimed
-                try
-                {
-                    service.Create(win);
-                }
-                catch (Exception)
-                {
-                    // Unique key on luke — abort to avoid double winner.
-                    throw new InvalidPluginExecutionException("Prize already awarded for this door.");
-                }
+                win["jul_claimcodehash"] = "-";
+                win["jul_status"] = new OptionSetValue(0); // unclaimed / not opened yet
+                win["jul_has_selfie"] = false;
+                winningId = service.Create(win);
             }
 
             return new DrawOutput
@@ -158,7 +130,7 @@ namespace Julekalender.Plugins
                 Door = plan.DoorLabel,
                 AttemptsRemaining = plan.AttemptsRemainingForDoor,
                 PrizeName = plan.PrizeName,
-                ClaimCode = claimCode
+                WinningId = winningId
             };
         }
 
@@ -280,16 +252,51 @@ namespace Julekalender.Plugins
             return service.RetrieveMultiple(query).Entities.Count;
         }
 
-        private static DrawOutput FromExisting(Entity draw)
+        private static DrawOutput FromExisting(IOrganizationService service, Entity draw)
         {
             var resultOpt = draw.GetAttributeValue<OptionSetValue>("jul_result");
             var isWin = resultOpt != null && resultOpt.Value == 1;
+            Guid? winningId = null;
+            string prizeName = null;
+            string doorLabel = null;
+            var lukeRef = draw.GetAttributeValue<EntityReference>("jul_lukeid");
+            if (lukeRef != null)
+            {
+                var luke = service.Retrieve("jul_luke", lukeRef.Id, new ColumnSet("jul_date", "jul_slot", "jul_prizename"));
+                var day = luke.GetAttributeValue<DateTime>("jul_date").Day;
+                var slot = luke.GetAttributeValue<string>("jul_slot") ?? "A";
+                doorLabel = day + slot;
+                prizeName = luke.GetAttributeValue<string>("jul_prizename");
+                if (isWin)
+                {
+                    var winQuery = new QueryExpression("jul_gevinst")
+                    {
+                        ColumnSet = new ColumnSet("jul_gevinstid"),
+                        Criteria = new FilterExpression
+                        {
+                            Conditions =
+                            {
+                                new ConditionExpression("jul_lukeid", ConditionOperator.Equal, lukeRef.Id)
+                            }
+                        },
+                        TopCount = 1
+                    };
+                    var win = service.RetrieveMultiple(winQuery).Entities.FirstOrDefault();
+                    if (win != null)
+                    {
+                        winningId = win.Id;
+                    }
+                }
+            }
+
             return new DrawOutput
             {
                 Result = isWin ? "WIN" : "LOSE",
                 Message = draw.GetAttributeValue<string>("jul_message") ?? "",
-                Door = "",
-                AttemptsRemaining = 0
+                Door = doorLabel ?? "",
+                AttemptsRemaining = 0,
+                PrizeName = prizeName,
+                WinningId = winningId
             };
         }
 
@@ -318,27 +325,6 @@ namespace Julekalender.Plugins
             return context.InputParameters[name].ToString();
         }
 
-        private static string CreateClaimCode()
-        {
-            const string alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-            var chars = new char[10];
-            for (var i = 0; i < chars.Length; i++)
-            {
-                chars[i] = alphabet[SecureRandom.Next(alphabet.Length)];
-            }
-
-            return "JUL-" + new string(chars);
-        }
-
-        private static string Hash(string value)
-        {
-            using (var sha = SHA256.Create())
-            {
-                var bytes = sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(value.Trim().ToUpperInvariant()));
-                return BitConverter.ToString(bytes).Replace("-", "").ToLowerInvariant();
-            }
-        }
-
         private sealed class DrawOutput
         {
             public string Result { get; set; }
@@ -346,7 +332,7 @@ namespace Julekalender.Plugins
             public string Door { get; set; }
             public int? AttemptsRemaining { get; set; }
             public string PrizeName { get; set; }
-            public string ClaimCode { get; set; }
+            public Guid? WinningId { get; set; }
         }
 
         private sealed class ConcurrencyException : Exception

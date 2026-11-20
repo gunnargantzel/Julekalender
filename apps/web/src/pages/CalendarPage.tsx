@@ -22,11 +22,26 @@ export function CalendarPage() {
   const [data, setData] = useState<CalendarResponse | null>(null)
 
   useEffect(() => {
-    api
-      .register()
-      .then(() => api.calendar())
-      .then(setData)
-      .catch(console.error)
+    const load = () => {
+      api
+        .register()
+        .then(() => api.calendar())
+        .then(setData)
+        .catch(console.error)
+    }
+    load()
+
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') load()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('pageshow', onVisible)
+    window.addEventListener('focus', onVisible)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('pageshow', onVisible)
+      window.removeEventListener('focus', onVisible)
+    }
   }, [])
 
   const byDay = new Map<number, typeof data extends null ? never : CalendarResponse['doors']>()

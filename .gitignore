@@ -4,6 +4,8 @@ bin/
 obj/
 .env
 local.settings.json
+*.snk
+artifacts/
 .azure/
 *.user
 .DS_Store

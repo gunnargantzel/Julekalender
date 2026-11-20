@@ -95,8 +95,6 @@ export const api = {
       body: JSON.stringify({ imageDataUrl }),
     }),
   resetMock: () => request<{ reset: boolean }>('/api/dev/reset', { method: 'POST', body: '{}' }),
-  simulateWin: () =>
-    request<DrawResponse>('/api/dev/simulate-win', { method: 'POST', body: '{}' }),
   adminDashboard: (token?: string) => request<AdminDashboard>('/api/manage/dashboard', {}, token),
   adminDoors: (token?: string) => request<AdminDoor[]>('/api/manage/doors', {}, token),
   adminUpsertPrize: (
@@ -107,9 +105,13 @@ export const api = {
     request(`/api/manage/doors/${id}`, { method: 'PATCH', body: JSON.stringify(body) }, token),
   adminClaim: (id: string, token?: string) =>
     request(`/api/manage/winners/${id}/claim`, { method: 'POST', body: '{}' }, token),
-  adminSearchClaim: (code: string, token?: string) =>
-    request<WinningDto>(`/api/manage/claim-search?code=${encodeURIComponent(code)}`, {}, token),
   adminExport: (token?: string) => request<string>('/api/manage/export', {}, token),
   adminFinalDistribute: (token?: string) =>
     request<{ closedDoors: number }>('/api/manage/final-distribution', { method: 'POST', body: '{}' }, token),
+  adminResetTest: (token?: string) =>
+    request<{ doorsReset: number; drawsDeleted: number; winsDeleted: number }>(
+      '/api/manage/reset-test',
+      { method: 'POST', body: '{}' },
+      token,
+    ),
 }
