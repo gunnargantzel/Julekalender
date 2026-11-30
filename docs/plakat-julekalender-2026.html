@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="nb">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Julekalender 2026 — plakat</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Source+Sans+3:wght@400;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --pine: #0a2f24;
+        --pine-mid: #134536;
+        --gold: #d4af37;
+        --gold-soft: #f0d78c;
+        --cream: #fff8e7;
+        --berry: #b91c1c;
+        --ink: #061a14;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background: #2a2a2a;
+        color: var(--cream);
+        font-family: "Source Sans 3", system-ui, sans-serif;
+      }
+
+      .sheet {
+        width: 210mm;
+        min-height: 297mm;
+        margin: 16px auto;
+        padding: 14mm 16mm 12mm;
+        background:
+          radial-gradient(ellipse 120% 80% at 50% -10%, #1a5c48 0%, transparent 55%),
+          linear-gradient(165deg, var(--pine-mid) 0%, var(--pine) 48%, var(--ink) 100%);
+        color: var(--cream);
+        position: relative;
+        overflow: hidden;
+        box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+        print-color-adjust: exact;
+        -webkit-print-color-adjust: exact;
+      }
+
+      .sheet::before {
+        content: "";
+        position: absolute;
+        inset: 7mm;
+        border: 1.5pt solid color-mix(in srgb, var(--gold) 70%, transparent);
+        pointer-events: none;
+      }
+
+      .brand {
+        text-align: center;
+        letter-spacing: 0.28em;
+        text-transform: uppercase;
+        font-size: 11pt;
+        font-weight: 600;
+        color: color-mix(in srgb, var(--gold) 85%, white);
+        margin: 0 0 6mm;
+      }
+
+      h1 {
+        font-family: Fraunces, Georgia, serif;
+        font-weight: 700;
+        font-size: 42pt;
+        line-height: 1.05;
+        text-align: center;
+        margin: 0 0 3mm;
+        color: var(--gold-soft);
+      }
+
+      .lead {
+        text-align: center;
+        font-size: 14pt;
+        line-height: 1.35;
+        max-width: 150mm;
+        margin: 0 auto 9mm;
+        color: color-mix(in srgb, var(--cream) 92%, transparent);
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: 1.15fr 0.85fr;
+        gap: 8mm;
+        align-items: stretch;
+      }
+
+      .panel {
+        background: color-mix(in srgb, var(--ink) 35%, transparent);
+        border: 1pt solid color-mix(in srgb, var(--gold) 35%, transparent);
+        border-radius: 4mm;
+        padding: 6mm 6.5mm;
+      }
+
+      h2 {
+        font-family: Fraunces, Georgia, serif;
+        font-size: 16pt;
+        font-weight: 600;
+        margin: 0 0 4mm;
+        color: var(--gold);
+      }
+
+      ol {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        counter-reset: step;
+      }
+
+      ol li {
+        counter-increment: step;
+        display: grid;
+        grid-template-columns: 9mm 1fr;
+        gap: 3.5mm;
+        align-items: start;
+        margin: 0 0 4.5mm;
+        font-size: 12.5pt;
+        line-height: 1.3;
+      }
+
+      ol li:last-child {
+        margin-bottom: 0;
+      }
+
+      ol li::before {
+        content: counter(step);
+        width: 9mm;
+        height: 9mm;
+        border-radius: 50%;
+        background: linear-gradient(160deg, var(--gold), #b8860b);
+        color: var(--pine);
+        font-weight: 700;
+        font-size: 12pt;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .qr-wrap {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        gap: 3.5mm;
+        min-height: 100%;
+      }
+
+      .qr-wrap img {
+        width: 48mm;
+        height: 48mm;
+        background: white;
+        padding: 3mm;
+        border-radius: 3mm;
+      }
+
+      .qr-label {
+        font-size: 11pt;
+        font-weight: 600;
+        color: var(--gold-soft);
+        margin: 0;
+      }
+
+      .url {
+        font-size: 9pt;
+        word-break: break-all;
+        color: color-mix(in srgb, var(--cream) 75%, transparent);
+        margin: 0;
+        max-width: 58mm;
+      }
+
+      .facts {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 4mm;
+        margin-top: 8mm;
+      }
+
+      .fact {
+        background: color-mix(in srgb, var(--berry) 18%, transparent);
+        border: 1pt solid color-mix(in srgb, var(--gold) 28%, transparent);
+        border-radius: 3mm;
+        padding: 4mm 3.5mm;
+        text-align: center;
+      }
+
+      .fact strong {
+        display: block;
+        font-family: Fraunces, Georgia, serif;
+        font-size: 15pt;
+        color: var(--gold-soft);
+        margin-bottom: 1.5mm;
+      }
+
+      .fact span {
+        font-size: 10.5pt;
+        line-height: 1.25;
+        color: color-mix(in srgb, var(--cream) 90%, transparent);
+      }
+
+      .foot {
+        margin-top: 8mm;
+        text-align: center;
+        font-size: 11pt;
+        line-height: 1.4;
+        color: color-mix(in srgb, var(--cream) 80%, transparent);
+      }
+
+      .foot em {
+        font-style: normal;
+        color: var(--gold-soft);
+        font-weight: 600;
+      }
+
+      .screen-hint {
+        text-align: center;
+        color: #ccc;
+        font-size: 13px;
+        padding: 8px 16px 24px;
+      }
+
+      .screen-hint kbd {
+        background: #444;
+        padding: 2px 6px;
+        border-radius: 4px;
+        font-size: 12px;
+      }
+
+      @media print {
+        @page {
+          size: A4 portrait;
+          margin: 0;
+        }
+
+        html,
+        body {
+          background: none;
+        }
+
+        .screen-hint {
+          display: none;
+        }
+
+        .sheet {
+          margin: 0;
+          box-shadow: none;
+          width: 210mm;
+          min-height: 297mm;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <p class="screen-hint">Åpne denne filen i nettleseren og trykk <kbd>Ctrl</kbd> + <kbd>P</kbd> · Velg A4 · Skru på bakgrunnsgrafikk</p>
+
+    <article class="sheet">
+      <p class="brand">Powered by Pasinfo</p>
+      <h1>Julekalender 2026</h1>
+      <p class="lead">
+        Digital trekking med NFC — skann brikken, prøv lykken, og åpne luken på den fysiske
+        kalenderen hvis du vinner.
+      </p>
+
+      <div class="grid">
+        <section class="panel">
+          <h2>Slik gjør du</h2>
+          <ol>
+            <li>Hold telefonen mot NFC-brikken ved kalenderen — eller skann QR-koden.</li>
+            <li>Trykk <strong>Prøv lykken!</strong> i appen. Ingen innlogging trengs.</li>
+            <li>Hver dag 1.–22. desember er det to premier. Du får forsøk når nye luker åpner.</li>
+            <li>Vinner du: ta en selfie i appen, og åpne den tilsvarende luken på kalenderen.</li>
+          </ol>
+        </section>
+
+        <aside class="panel qr-wrap">
+          <img src="plakat-qr.svg" alt="QR-kode til julekalenderen" width="220" height="220" />
+          <p class="qr-label">Skann for å åpne appen</p>
+          <p class="url">yellow-hill-052d15f03.3.azurestaticapps.net</p>
+        </aside>
+      </div>
+
+      <div class="facts">
+        <div class="fact">
+          <strong>1.–22. des.</strong>
+          <span>Trekking er åpen<br />til og med 22.</span>
+        </div>
+        <div class="fact">
+          <strong>2 forsøk</strong>
+          <span>per luke<br />per telefon</span>
+        </div>
+        <div class="fact">
+          <strong>2 premier</strong>
+          <span>hver dag<br />i desember</span>
+        </div>
+      </div>
+
+      <p class="foot">
+        God jul — og lykke til!<br />
+        <em>Husk: det er den fysiske luken som skjuler premien.</em>
+      </p>
+    </article>
+  </body>
+</html>
