@@ -1,5 +1,5 @@
 import { PublicClientApplication } from '@azure/msal-browser'
-import { Download, RotateCcw, Shield } from 'lucide-react'
+import { Download, Images, RotateCcw, Shield } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { api, clearAdminPin, getStoredAdminPin, storeAdminPin } from '../services/api'
@@ -10,6 +10,8 @@ const tenantId = import.meta.env.VITE_ENTRA_TENANT_ID as string | undefined
 const apiScope = import.meta.env.VITE_ENTRA_API_SCOPE as string | undefined
 const mockAdmin = import.meta.env.VITE_MOCK_ADMIN === 'true'
 const expectedPin = (import.meta.env.VITE_ADMIN_PIN as string | undefined) ?? '007'
+const wallOfFameKey = (import.meta.env.VITE_WALL_OF_FAME_KEY as string | undefined) ?? '7f6587365d9e48f2b8773edb'
+const wallOfFameUrl = `/api/wall-of-fame/page?k=${encodeURIComponent(wallOfFameKey)}`
 
 function winStatusLabel(status: string) {
   if (status === 'Unclaimed') return 'Luke ikke åpnet'
@@ -238,6 +240,14 @@ export function AdminPage() {
       )}
 
       <section className="mb-6 flex flex-wrap gap-2">
+        <a
+          href={wallOfFameUrl}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex items-center gap-2 rounded-xl border border-gold/40 bg-gold/10 px-3 py-2 text-sm text-gold-soft hover:bg-gold/20"
+        >
+          <Images size={16} /> Tidligere vinnere
+        </a>
         <button
           type="button"
           onClick={exportCsv}
@@ -337,7 +347,17 @@ export function AdminPage() {
 
       {dashboard && dashboard.winners.length > 0 && (
         <section className="rounded-2xl border border-gold/20 bg-pine-light/40 p-4">
-          <h2 className="mb-3 font-semibold text-gold">Vinnere</h2>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-semibold text-gold">Vinnere</h2>
+            <a
+              href={wallOfFameUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 text-sm text-gold underline hover:text-gold-soft"
+            >
+              <Images size={14} /> Åpne Wall of Fame
+            </a>
+          </div>
           <ul className="space-y-2 text-sm">
             {dashboard.winners.map((w) => (
               <li

@@ -80,8 +80,17 @@ public sealed class WallOfFameFunctions
     }
 
     [Function("WallOfFameHtml")]
-    public async Task<IActionResult> Html(
+    public Task<IActionResult> Html(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "wall-of-fame/page")] HttpRequest req)
+        => RenderHtmlAsync(req);
+
+    // Legacy alias — same page (kept so old mail links still resolve after SW fix).
+    [Function("WallOfFameHtmlAlias")]
+    public Task<IActionResult> HtmlAlias(
         [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "wall-of-fame.html")] HttpRequest req)
+        => RenderHtmlAsync(req);
+
+    private async Task<IActionResult> RenderHtmlAsync(HttpRequest req)
     {
         if (!IsKeyValid(req))
         {

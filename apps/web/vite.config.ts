@@ -27,6 +27,10 @@ export default defineConfig({
           },
         ],
       },
+      workbox: {
+        // Do not serve the SPA shell for API navigations (e.g. Wall of Fame HTML).
+        navigateFallbackDenylist: [/^\/api\//],
+      },
     }),
   ],
   server: {
