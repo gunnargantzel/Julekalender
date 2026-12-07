@@ -155,14 +155,27 @@ public sealed class DataverseCalendarStore : ICalendarStore
         var attemptsRemaining = eligible.Sum(d =>
             Math.Max(0, maxAttempts - attemptCounts.GetValueOrDefault(d.Id, 0)));
 
+        string message;
+        if (eligible.Count > 0)
+        {
+            message = $"{eligible.Count} premier og {attemptsRemaining} forsøk tilgjengelig.";
+        }
+        else
+        {
+            // Distinguish "you used your attempts on open doors" from "no open prizes left".
+            var openDoors = doors.Count(d =>
+                d.Status == 1 && d.AvailableFrom <= now && d.DrawCount < maxDraws);
+            message = openDoors > 0
+                ? "Du har brukt alle forsøk på dagens åpne luker. Kom tilbake når nye luker åpner."
+                : "Dagens premier er allerede vunnet. Kom tilbake i morgen — da åpner nye luker.";
+        }
+
         return new AvailableResponseDto(
             eligible.Count,
             attemptsRemaining,
             true,
             localDate,
-            eligible.Count == 0
-                ? "Det er ingen trekking i dag."
-                : $"{eligible.Count} premier og {attemptsRemaining} forsøk tilgjengelig.");
+            message);
     }
 
     public async Task<DrawResponseDto> DrawAsync(Guid deviceId, Guid requestId, CancellationToken ct = default)
@@ -276,21 +289,50 @@ public sealed class DataverseCalendarStore : ICalendarStore
 
         // Dataverse file columns require Content-Type: application/octet-stream (not image/jpeg).
         // MIME type is inferred from x-ms-file-name; image/* yields 415 Unsupported Media Type.
+        // Overwrite (retake) needs If-Match: *; first upload uses If-None-Match: null.
         var (bytes, _, fileName) = ParseDataUrl(imageDataUrl);
-        using (var put = new HttpRequestMessage(HttpMethod.Patch, $"jul_gevinsts({winningId})/jul_selfie")
+        var alreadyHasSelfie = winJson.TryGetProperty("jul_has_selfie", out var hasSelfieProp)
+            && ((hasSelfieProp.ValueKind == JsonValueKind.True)
+                || (hasSelfieProp.ValueKind == JsonValueKind.Number && hasSelfieProp.GetInt32() != 0)
+                || (hasSelfieProp.ValueKind == JsonValueKind.String
+                    && bool.TryParse(hasSelfieProp.GetString(), out var flag) && flag));
+
+        async Task<HttpResponseMessage> UploadAsync(bool overwrite)
         {
-            Content = new ByteArrayContent(bytes)
-        })
-        {
+            using var put = new HttpRequestMessage(HttpMethod.Patch, $"jul_gevinsts({winningId})/jul_selfie")
+            {
+                Content = new ByteArrayContent(bytes)
+            };
             put.Content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
             put.Headers.TryAddWithoutValidation("x-ms-file-name", fileName);
-            var upload = await _http.SendAsync(put, ct);
-            if (!upload.IsSuccessStatusCode)
+            if (overwrite)
             {
-                var body = await upload.Content.ReadAsStringAsync(ct);
-                throw new InvalidOperationException($"Kunne ikke lagre selfie ({(int)upload.StatusCode}). {body}");
+                put.Headers.TryAddWithoutValidation("If-Match", "*");
             }
+            else
+            {
+                put.Headers.TryAddWithoutValidation("If-None-Match", "null");
+            }
+
+            return await _http.SendAsync(put, ct);
         }
+
+        var upload = await UploadAsync(overwrite: alreadyHasSelfie);
+        // 412 = file already present / empty mismatch — retry the opposite concurrency mode.
+        if ((int)upload.StatusCode == 412)
+        {
+            upload.Dispose();
+            upload = await UploadAsync(overwrite: !alreadyHasSelfie);
+        }
+
+        if (!upload.IsSuccessStatusCode)
+        {
+            var body = await upload.Content.ReadAsStringAsync(ct);
+            upload.Dispose();
+            throw new InvalidOperationException($"Kunne ikke lagre selfie ({(int)upload.StatusCode}). {body}");
+        }
+
+        upload.Dispose();
 
         var flagBody = new Dictionary<string, object?> { ["jul_has_selfie"] = true };
         using var patch = new HttpRequestMessage(HttpMethod.Patch, $"jul_gevinsts({winningId})")
@@ -597,6 +639,39 @@ public sealed class DataverseCalendarStore : ICalendarStore
             actor,
             ct);
         return new ResetTestDataResult(doorsReset, drawsDeleted, winsDeleted);
+    }
+
+    public async Task<IReadOnlyList<WinningDto>> GetWallOfFameAsync(CancellationToken ct = default)
+    {
+        await EnsureAuthAsync(ct);
+        var all = await FetchAllWinningsAsync(includeSelfieBytes: false, ct);
+        return all.Where(w => w.HasSelfie).OrderBy(w => w.WonAt).ToList();
+    }
+
+    public async Task<(byte[] Bytes, string ContentType)?> GetSelfieContentAsync(Guid winningId, CancellationToken ct = default)
+    {
+        await EnsureAuthAsync(ct);
+        try
+        {
+            var response = await _http.GetAsync($"jul_gevinsts({winningId})/jul_selfie/$value", ct);
+            if (!response.IsSuccessStatusCode)
+            {
+                return null;
+            }
+
+            var bytes = await response.Content.ReadAsByteArrayAsync(ct);
+            if (bytes.Length == 0)
+            {
+                return null;
+            }
+
+            var contentType = response.Content.Headers.ContentType?.MediaType ?? "image/jpeg";
+            return (bytes, contentType);
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     private async Task ClearDoorWinnerRefAsync(Guid doorId, CancellationToken ct)

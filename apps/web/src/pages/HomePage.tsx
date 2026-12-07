@@ -119,13 +119,19 @@ export function HomePage() {
       await refresh()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Kunne ikke lagre selfie')
+      throw e
     } finally {
       setSelfieBusy(false)
     }
   }
 
   const needsSelfie = winnings.some((w) => !w.hasSelfie)
-  const noAttempts = (available?.attemptsRemaining ?? 0) <= 0 && (available?.drawOpen ?? false)
+  // Only show "used all attempts" when there are still open doors this user can't draw on.
+  // If availableDoors is 0, prizes for opened days are gone — that is not a device/attempt issue.
+  const noAttempts =
+    (available?.drawOpen ?? false) &&
+    (available?.availableDoors ?? 0) > 0 &&
+    (available?.attemptsRemaining ?? 0) <= 0
   const selfieDoneForPending =
     pendingWin?.winningId && winnings.find((w) => w.id === pendingWin.winningId)?.hasSelfie
 

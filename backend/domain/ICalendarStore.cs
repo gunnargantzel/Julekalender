@@ -19,4 +19,6 @@ public interface ICalendarStore
     Task<int> FinalDistributeAsync(string actor, CancellationToken ct = default);
     Task ResetMockAsync(CancellationToken ct = default);
     Task<ResetTestDataResult> ResetTestDataAsync(string actor, CancellationToken ct = default);
+    Task<IReadOnlyList<WinningDto>> GetWallOfFameAsync(CancellationToken ct = default);
+    Task<(byte[] Bytes, string ContentType)?> GetSelfieContentAsync(Guid winningId, CancellationToken ct = default);
 }

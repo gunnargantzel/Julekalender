@@ -13,37 +13,47 @@ export function SelfieCapture({ onCaptured, busy }: Props) {
   const [error, setError] = useState<string | null>(null)
   const [starting, setStarting] = useState(true)
 
+  const attachStream = async (stream: MediaStream) => {
+    streamRef.current = stream
+    const video = videoRef.current
+    if (!video) return
+    video.srcObject = stream
+    await video.play()
+  }
+
+  const startCamera = async () => {
+    setStarting(true)
+    setError(null)
+    try {
+      streamRef.current?.getTracks().forEach((t) => t.stop())
+      streamRef.current = null
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'user', width: { ideal: 720 }, height: { ideal: 720 } },
+        audio: false,
+      })
+      await attachStream(stream)
+    } catch {
+      setError('Kunne ikke åpne kamera. Gi tillatelse til kamera og prøv igjen.')
+    } finally {
+      setStarting(false)
+    }
+  }
+
   useEffect(() => {
     let cancelled = false
-    async function start() {
-      setStarting(true)
-      setError(null)
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: 'user', width: { ideal: 720 }, height: { ideal: 720 } },
-          audio: false,
-        })
-        if (cancelled) {
-          stream.getTracks().forEach((t) => t.stop())
-          return
-        }
-        streamRef.current = stream
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream
-          await videoRef.current.play()
-        }
-      } catch {
-        setError('Kunne ikke åpne kamera. Gi tillatelse til kamera og prøv igjen.')
-      } finally {
-        if (!cancelled) setStarting(false)
+    void (async () => {
+      await startCamera()
+      if (cancelled) {
+        streamRef.current?.getTracks().forEach((t) => t.stop())
+        streamRef.current = null
       }
-    }
-    void start()
+    })()
     return () => {
       cancelled = true
       streamRef.current?.getTracks().forEach((t) => t.stop())
       streamRef.current = null
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- mount/unmount only
   }, [])
 
   const snap = () => {
@@ -64,11 +74,29 @@ export function SelfieCapture({ onCaptured, busy }: Props) {
     setPreview(canvas.toDataURL('image/jpeg', 0.72))
   }
 
+  const retake = async () => {
+    setPreview(null)
+    // Video stays mounted; re-bind stream if the track died or play() stopped.
+    if (streamRef.current?.active && videoRef.current) {
+      try {
+        await attachStream(streamRef.current)
+        return
+      } catch {
+        // Fall through to a full restart.
+      }
+    }
+    await startCamera()
+  }
+
   const confirm = async () => {
     if (!preview) return
-    streamRef.current?.getTracks().forEach((t) => t.stop())
-    streamRef.current = null
-    await onCaptured(preview)
+    try {
+      await onCaptured(preview)
+      streamRef.current?.getTracks().forEach((t) => t.stop())
+      streamRef.current = null
+    } catch {
+      // Keep preview + camera so the user can retry or retake after a save failure.
+    }
   }
 
   return (
@@ -78,10 +106,15 @@ export function SelfieCapture({ onCaptured, busy }: Props) {
       {starting && !error && <p className="text-sm text-snow/70">Starter kamera…</p>}
 
       <div className="relative mx-auto aspect-square w-full max-w-xs overflow-hidden rounded-2xl border border-gold/30 bg-black">
-        {preview ? (
+        {/* Keep <video> mounted so "Ta på nytt" does not lose the MediaStream binding. */}
+        <video
+          ref={videoRef}
+          playsInline
+          muted
+          className={`h-full w-full scale-x-[-1] object-cover ${preview ? 'invisible absolute inset-0' : ''}`}
+        />
+        {preview && (
           <img src={preview} alt="Selfie" className="h-full w-full object-cover" />
-        ) : (
-          <video ref={videoRef} playsInline muted className="h-full w-full scale-x-[-1] object-cover" />
         )}
       </div>
 
@@ -99,7 +132,7 @@ export function SelfieCapture({ onCaptured, busy }: Props) {
           <>
             <button
               type="button"
-              onClick={() => setPreview(null)}
+              onClick={() => void retake()}
               disabled={busy}
               className="inline-flex items-center gap-2 rounded-xl border border-gold/40 px-4 py-2 text-gold-soft"
             >

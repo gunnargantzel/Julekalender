@@ -112,6 +112,50 @@ public sealed class MockCalendarStore : ICalendarStore
         return Task.FromResult(new ResetTestDataResult(_doors.Count, draws, wins));
     }
 
+    public Task<IReadOnlyList<WinningDto>> GetWallOfFameAsync(CancellationToken ct = default)
+    {
+        var list = _winsById.Values
+            .Where(w => !string.IsNullOrEmpty(w.SelfieDataUrl))
+            .OrderBy(w => w.WonAt)
+            .Select(ToWinningDto)
+            .ToList();
+        return Task.FromResult<IReadOnlyList<WinningDto>>(list);
+    }
+
+    public Task<(byte[] Bytes, string ContentType)?> GetSelfieContentAsync(Guid winningId, CancellationToken ct = default)
+    {
+        if (!_winsById.TryGetValue(winningId, out var win) || string.IsNullOrEmpty(win.SelfieDataUrl))
+        {
+            return Task.FromResult<(byte[] Bytes, string ContentType)?>(null);
+        }
+
+        try
+        {
+            var dataUrl = win.SelfieDataUrl;
+            var comma = dataUrl.IndexOf(',');
+            if (comma < 0 || !dataUrl.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+            {
+                return Task.FromResult<(byte[] Bytes, string ContentType)?>(null);
+            }
+
+            var meta = dataUrl[..comma];
+            var payload = dataUrl[(comma + 1)..];
+            var contentType = "image/jpeg";
+            var semi = meta.IndexOf(';');
+            if (semi > 5)
+            {
+                contentType = meta[5..semi];
+            }
+
+            var bytes = Convert.FromBase64String(payload);
+            return Task.FromResult<(byte[] Bytes, string ContentType)?>((bytes, contentType));
+        }
+        catch
+        {
+            return Task.FromResult<(byte[] Bytes, string ContentType)?>(null);
+        }
+    }
+
     public Task<Device> RegisterOrGetDeviceAsync(string tokenHash, CancellationToken ct = default)
     {
         var now = _clock.UtcNow;
@@ -182,14 +226,28 @@ public sealed class MockCalendarStore : ICalendarStore
         var eligible = GetEligible(deviceId, now);
         var attempts = eligible.Sum(d => Math.Max(0, _options.MaxAttemptsPerDevicePerPrize - GetAttempts(d.Id, deviceId)));
 
+        string message;
+        if (eligible.Count > 0)
+        {
+            message = $"{eligible.Count} premier og {attempts} forsøk tilgjengelig.";
+        }
+        else
+        {
+            var openDoors = _doors.Values.Count(d =>
+                d.Status == DoorStatus.Available
+                && d.AvailableFrom <= now
+                && d.DrawCount < _options.MaxDrawsPerPrize);
+            message = openDoors > 0
+                ? "Du har brukt alle forsøk på dagens åpne luker. Kom tilbake når nye luker åpner."
+                : "Dagens premier er allerede vunnet. Kom tilbake i morgen — da åpner nye luker.";
+        }
+
         return Task.FromResult(new AvailableResponseDto(
             eligible.Count,
             attempts,
             true,
             localDate,
-            eligible.Count == 0
-                ? "Det er ingen trekking i dag."
-                : $"{eligible.Count} premier og {attempts} forsøk tilgjengelig."));
+            message));
     }
 
     public Task<DrawResponseDto> DrawAsync(Guid deviceId, Guid requestId, CancellationToken ct = default)

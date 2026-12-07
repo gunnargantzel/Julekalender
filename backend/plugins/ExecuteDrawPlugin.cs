@@ -213,20 +213,28 @@ namespace Julekalender.Plugins
                     continue;
                 }
 
+                // Cleared/reset doors sometimes leave null counters — WinnerPosition 0 can never win.
+                var winnerPosition = e.GetAttributeValue<int?>("jul_winnerposition") ?? 0;
+                var drawCount = e.GetAttributeValue<int?>("jul_drawcount") ?? 0;
+                if (winnerPosition < 1 || winnerPosition > 30)
+                {
+                    continue;
+                }
+
                 var day = e.GetAttributeValue<DateTime>("jul_date").Day;
                 var slot = e.GetAttributeValue<string>("jul_slot") ?? "A";
                 list.Add(new DoorSelection.Candidate
                 {
                     DoorId = e.Id,
                     Label = day + slot,
-                    DrawCount = e.GetAttributeValue<int>("jul_drawcount"),
+                    DrawCount = drawCount,
                     MaxDraws = 30,
                     DeviceAttempts = attempts,
                     MaxAttemptsPerDevice = 2,
                     IsWon = false,
                     Status = "available",
                     AvailableFrom = e.GetAttributeValue<DateTime>("jul_availablefrom"),
-                    WinnerPosition = e.GetAttributeValue<int>("jul_winnerposition"),
+                    WinnerPosition = winnerPosition,
                     PrizeName = e.GetAttributeValue<string>("jul_prizename"),
                     PrizeImageUrl = e.GetAttributeValue<string>("jul_prizeimage")
                 });
